@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      # dist/ 与第三方许可声明入库：DSH 安装 bundle 不执行构建脚本。
+      # 用 git status 而不是 git diff，确保「未跟踪的 dist/」也会被判为过期（旧的假绿）。
+      - name: Verify committed dist and notices are up to date
+        run: |
+          npm run notices
+          if [ -n "$(git status --porcelain -- dist THIRD-PARTY-NOTICES.md)" ]; then
+            git status --porcelain -- dist THIRD-PARTY-NOTICES.md
+            echo "::error::dist/ 或 THIRD-PARTY-NOTICES.md 与源码不一致。请本地运行 'npm run build && npm run notices' 并提交产物。"
+            exit 1
+          fi
+
+      - name: Require a browser for E2E
+        shell: bash
+        run: |
+          browser_path=""
+          for candidate in google-chrome google-chrome-stable chromium chromium-browser; do
+            if browser_path="$(command -v "$candidate")" && [ -x "$browser_path" ]; then
+              break
+            fi
+          done
+          if [ -z "$browser_path" ] || [ ! -x "$browser_path" ]; then
+            echo "::error::CI 必须提供可用 Chrome/Chromium，浏览器 E2E 不允许跳过。"
+            exit 1
+          fi
+          "$browser_path" --version
+          echo "DSH_CANVAS_BROWSER=$browser_path" >> "$GITHUB_ENV"
+          echo "DSH_CANVAS_REQUIRE_BROWSER=1" >> "$GITHUB_ENV"
+
+      - name: Test
+        run: npm test
+
+      - name: Verify codegen compiles (adapter stubs)
+        run: npm run verify:codegen
+
+      - name: Bundle self-check
+        run: npm run check:bundle
+
+      - name: Installable package contents
+        run: npm run check:pack
+
+      - name: Verify all original compositions
+        run: npm run verify:prototypes -- --out .tmp/ci-prototypes
+
+      - name: Retain composition review evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prototype-review-${{ github.sha }}
+          path: .tmp/ci-prototypes
+          include-hidden-files: true
+          retention-days: 14
+          if-no-files-found: error

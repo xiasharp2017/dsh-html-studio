@@ -1,0 +1,78 @@
+/* 画布设计令牌：单色极简（浅色单主题）。
+   移植自 Tianshu-Canvas v1.1.1（commit 47bac2f）：黑白灰、1px 细线、靠明度与字重分层。
+   CSP 为 default-src 'self' 且无 font-src，禁止外链字体，只用系统字体栈。 */
+
+:root {
+  color-scheme: light;
+
+  /* 表面与线 */
+  --app-bg: #fafafa;
+  --canvas: #f4f4f5;
+  --surface: #ffffff;
+  --sunken: #f4f4f5;
+  --inverse: #18181b;
+  --line: #e4e4e7;
+  --line-strong: #d4d4d8;
+  --line-subtle: #f4f4f5;
+  --dot: #d4d4d8;
+
+  /* 文字 */
+  --ink: #18181b;
+  --ink-2: #3f3f46;
+  --ink-3: #71717a;
+  --ink-inverse: #ffffff;
+
+  /* 操作与状态 */
+  --action: #18181b;
+  --action-hover: #27272a;
+  --action-text: #ffffff;
+  --danger: #b91c1c;
+  --danger-bg: #fef2f2;
+  --success: #15803d;
+
+  /* 字体 */
+  --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei',
+    'Noto Sans SC', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-lg: 17px;
+
+  /* 节奏 */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  /* 圆角 */
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+
+  /* 投影：只用于浮层，画布上的元素优先用 1px 线 */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05), 0 1px 1px rgba(0, 0, 0, 0.03);
+  --shadow-md: 0 4px 8px -2px rgba(0, 0, 0, 0.07), 0 2px 4px -1px rgba(0, 0, 0, 0.04);
+  --shadow-lg: 0 12px 20px -6px rgba(0, 0, 0, 0.08), 0 4px 8px -2px rgba(0, 0, 0, 0.04);
+
+  /* 动效 */
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+
+  /* 层级 */
+  --z-canvas: 0;
+  --z-nodes: 1;
+  --z-empty: 2;
+  --z-sidebar: 5;
+  --z-chrome: 6;
+  --z-panel: 8;
+  --z-menu: 20;
+  --z-error: 30;
+  --z-preview: 40;
+}

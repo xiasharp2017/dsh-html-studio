@@ -1,0 +1,9 @@
+# dsh-html-studio bundle 的 Loader 补丁：插入一行 Host 插件。
+# 画布优先监听 43217（占用时自动递增 20 次后随机端口）；
+# openBrowser=never 表示只在主面板 iframe 里打开，不进系统浏览器。
+- insert:
+    - id: dsh-html-studio
+      name: dsh-html-studio
+      config:
+        port: 43217
+        openBrowser: never

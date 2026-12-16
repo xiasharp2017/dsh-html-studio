@@ -1,0 +1,76 @@
+{
+  "name": "dsh-html-studio",
+  "version": "1.0.0",
+  "description": "dsh-html-studio：单页 HTML 设计工作台（由画布源码改造，默认全屏显示一个带探针的 HTML 页面，支持点选联动/主会话对话/agent 直接改文件；数据独立存放于 .dsh-html-studio/）",
+  "license": "Apache-2.0",
+  "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xiasharp2017/dsh-html-studio.git"
+  },
+  "homepage": "https://github.com/xiasharp2017/dsh-html-studio#readme",
+  "bugs": {
+    "url": "https://github.com/xiasharp2017/dsh-html-studio/issues"
+  },
+  "engines": {
+    "node": ">=24.22.1 <27",
+    "dsh": ">=0.2.2-rc.5 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0"
+  },
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./client": "./dist/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "dist",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "docs",
+    "skills",
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.md",
+    "scripts/migrate-profile.mjs"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "build": "node scripts/build.mjs",
+    "notices": "node scripts/gen-third-party.mjs",
+    "notices:check": "node scripts/gen-third-party.mjs --check",
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.mjs\"",
+    "verify": "npm run typecheck && npm run build && npm run notices && npm test",
+    "verify:codegen": "node scripts/verify-codegen.mjs",
+    "verify:codegen:real": "node scripts/verify-codegen-real.mjs",
+    "verify:prototypes": "node scripts/verify-prototypes.mjs",
+    "check:bundle": "node scripts/check-bundle.mjs",
+    "check:pack": "node scripts/check-pack.mjs",
+    "migrate-profile": "node scripts/migrate-profile.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "esbuild": "^0.25.12",
+    "json-canonicalize": "^1.2.0",
+    "puppeteer-core": "^25.16.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "semver": "^7.8.6",
+    "typescript": "^5.6.0",
+    "zod": "^4.6.7"
+  }
+}

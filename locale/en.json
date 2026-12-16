@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "HTML Studio",
+    "description": "Single-page HTML design workbench: shows one fullscreen HTML page with element-picking, main-chat conversation, comments, and direct agent file edits. Data is stored independently in .dsh-html-studio/.",
+    "detail": "docs/DETAIL.md"
+  }
+}
