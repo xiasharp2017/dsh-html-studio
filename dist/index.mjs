@@ -70722,7 +70722,16 @@ async function canvasUpsertPage(call) {
   } else {
     html = str(args.html);
   }
-  const requestedId = str(args.id);
+  const idArg = str(args.id);
+  const pageIdArg = str(args.page_id);
+  let requestedId;
+  if (idArg !== void 0 && pageIdArg !== void 0 && idArg !== pageIdArg) {
+    return {
+      content: `\u53C2\u6570\u51B2\u7A81\uFF1Aid=${idArg} \u4E0E page_id=${pageIdArg} \u4E0D\u4E00\u81F4\u3002\u4E24\u8005\u662F\u540C\u4E00\u4E2A\u9875\u9762 id\uFF0C\u8BF7\u53EA\u4F20\u4E00\u4E2A\u6216\u4F20\u76F8\u540C\u503C\uFF1B\u672C\u6B21\u672A\u5199\u5165\u4EFB\u4F55\u9875\u9762\u3002`,
+      isError: true
+    };
+  }
+  requestedId = idArg ?? pageIdArg;
   if (requestedId && !isSafeId(requestedId)) {
     return { content: `\u975E\u6CD5 id\uFF1A${requestedId}\uFF08\u4EC5\u5141\u8BB8\u5B57\u6BCD\u6570\u5B57\u3001\u4E0B\u5212\u7EBF\u3001\u8FDE\u5B57\u7B26\uFF0C1\u201364 \u4F4D\uFF09`, isError: true };
   }
@@ -70821,7 +70830,9 @@ ${skipped.slice(0, 8).map((s) => `  - ${redactErrorPaths(s.ref)}\uFF08${redactEr
 \u6CE8\u610F\uFF1A\u8FD9\u4E9B\u56FE\u6807\u540D\u4E0D\u5728\u76EE\u5F55\u4E2D\uFF0C\u672A\u5185\u8054\uFF1A${injection.missingIcons.slice(0, 8).join("\u3001")}${injection.missingIcons.length > 8 ? ` \u7B49 ${injection.missingIcons.length} \u4E2A` : ""}\u3002\u53EF\u7528 dsh_html_style\uFF08action=get\uFF09\u67E5\u770B\u56FE\u6807\u6E05\u5355\u3002` : "";
   return {
     content: `${existing ? "\u5DF2\u66F4\u65B0" : "\u5DF2\u5199\u5165"} HTML \u9875\u9762\u300C${node.title}\u300D\uFF08id=${id}\uFF09\u3002
-` + (pageHtml !== void 0 ? `\u539F\u578B\u6587\u4EF6\uFF1A${join22(call.cwd, rel)}
+` + (requestedId === void 0 ? `\u6CE8\u610F\uFF1A\u672C\u6B21\u672A\u6307\u5B9A\u9875\u9762 id\uFF0C\u5DF2\u5199\u5165\u9ED8\u8BA4\u9875\u9762 index\u3002\u82E5\u8981\u65B0\u5EFA\u5176\u4ED6\u9875\u9762\uFF0C\u5FC5\u987B\u663E\u5F0F\u4F20 id \u6216 page_id\u3002
+` : `\u8BF7\u6838\u5BF9\uFF1A\u672C\u6B21${existing ? "\u66F4\u65B0" : "\u65B0\u5EFA"}\u7684\u76EE\u6807\u9875\u9762 id=${id}${existing ? "\uFF08\u5DF2\u5B58\u5728\u7684\u9875\u9762\uFF09" : "\uFF08\u65B0\u9875\u9762\uFF09"}\u3002
+`) + (pageHtml !== void 0 ? `\u539F\u578B\u6587\u4EF6\uFF1A${join22(call.cwd, rel)}
 ` : `\u539F\u578B HTML \u672A\u6539\u52A8\uFF08\u4EC5\u66F4\u65B0\u4E86\u8282\u70B9\u4FE1\u606F\uFF09\u3002
 `) + `\u5DE5\u4F5C\u53F0 URL\uFF1A${url}
 \u9879\u76EE\uFF1A${projectHint(call.cwd)}` + styleLine + themeMapNote + missingLine + assetNote + textNote + navNote + (navWarnings.length ? `
@@ -71898,14 +71909,15 @@ var tools = [
   {
     definition: {
       name: "dsh_html_upsert_page",
-      description: "\u5199\u5165\u6216\u66F4\u65B0 HTML \u9875\u9762\uFF08\u7701\u7565 id \u9ED8\u8BA4 index\uFF1B\u53EF\u4F20\u5176\u4ED6 id \u65B0\u5EFA/\u66F4\u65B0\u5BF9\u5E94\u9875\u9762\uFF1B\u53EF\u5185\u8054\u8D44\u6E90\uFF09\u3002\u5148 dsh_html_open\uFF1B\u9875\u9762\u5FC5\u987B\u81EA\u5305\u542B\uFF0C\u5916\u94FE\u4F1A\u88AB\u5DE5\u4F5C\u53F0 CSP \u62E6\u622A",
+      description: "\u5199\u5165\u6216\u66F4\u65B0 HTML \u9875\u9762\uFF08\u7701\u7565 id/page_id \u9ED8\u8BA4 index\uFF1B\u53EF\u4F20\u5176\u4ED6 id \u65B0\u5EFA/\u66F4\u65B0\u5BF9\u5E94\u9875\u9762\uFF1B\u53EF\u5185\u8054\u8D44\u6E90\uFF09\u3002id \u4E0E page_id \u5B8C\u5168\u7B49\u4EF7\uFF0C\u63A8\u8350\u4E0E\u5176\u4ED6 dsh_html_* \u5DE5\u5177\u7EDF\u4E00\u7528 page_id\u3002\u5148 dsh_html_open\uFF1B\u9875\u9762\u5FC5\u987B\u81EA\u5305\u542B\uFF0C\u5916\u94FE\u4F1A\u88AB\u5DE5\u4F5C\u53F0 CSP \u62E6\u622A",
       input_schema: {
         type: "object",
         properties: {
           html_path: { type: "string", description: "\u5DF2\u6709 HTML \u6587\u4EF6\u8DEF\u5F84\uFF08\u5DE5\u4F5C\u533A\u5185\uFF0C\u4F18\u5148\u4E8E html\uFF09\uFF1B\u4E00\u822C\u4E0D\u8981\u7528\uFF0C\u8BF7\u76F4\u63A5\u7528 html \u5185\u8054\uFF0C\u907F\u514D\u5728\u5DE5\u4F5C\u533A\u4EA7\u751F\u591A\u4F59\u6587\u4EF6" },
           html: { type: "string", description: "\u5185\u8054 HTML\uFF08\u63A8\u8350\u65B9\u5F0F\uFF1A\u539F\u578B\u53EA\u5B58\u653E\u5728 .dsh-html-studio/pages/\uFF0C\u4E0D\u8981\u53E6\u5EFA\u6587\u4EF6\u5939\uFF09\u3002\u539F\u578B\u5FC5\u987B\u81EA\u5305\u542B\uFF1A\u5916\u94FE\u4E0E\u76F8\u5BF9\u8DEF\u5F84\u4F1A\u88AB\u5DE5\u4F5C\u53F0 CSP \u62E6\u622A\uFF0C\u8BF7\u5185\u8054\u3002\u66F4\u65B0\u5DF2\u6709\u9875\u9762\u7684\u5143\u6570\u636E\u65F6\u53EF\u7701\u7565" },
           title: { type: "string", description: "\u9875\u9762\u6807\u9898" },
-          id: { type: "string", description: "\u9875\u9762 id\uFF08\u5B57\u6BCD\u6570\u5B57/_/-\uFF09\u3002\u7701\u7565\u65F6\u9ED8\u8BA4 index\uFF1B\u4F20\u5176\u4ED6 id \u53EF\u65B0\u5EFA\u6216\u66F4\u65B0\u5BF9\u5E94\u9875\u9762\u3002\u66F4\u65B0\u5DF2\u6709\u9875\u9762\u65F6\u672A\u6307\u5B9A\u5B57\u6BB5\u4FDD\u6301\u539F\u503C" },
+          id: { type: "string", description: "\u9875\u9762 id\uFF08\u5B57\u6BCD\u6570\u5B57/_/-\uFF09\u3002\u7701\u7565\u65F6\u9ED8\u8BA4 index\uFF1B\u4F20\u5176\u4ED6 id \u53EF\u65B0\u5EFA\u6216\u66F4\u65B0\u5BF9\u5E94\u9875\u9762\u3002\u66F4\u65B0\u5DF2\u6709\u9875\u9762\u65F6\u672A\u6307\u5B9A\u5B57\u6BB5\u4FDD\u6301\u539F\u503C\u3002\u4E0E page_id \u7B49\u4EF7\uFF0C\u4E24\u8005\u90FD\u4F20\u65F6\u5FC5\u987B\u4E00\u81F4" },
+          page_id: { type: "string", description: "\u9875\u9762 id\uFF08\u4E0E id \u5B8C\u5168\u7B49\u4EF7\u7684\u522B\u540D\uFF0C\u63A8\u8350\u4E0E\u5176\u4ED6 dsh_html_* \u5DE5\u5177\u7EDF\u4E00\u7528\u8FD9\u4E2A\u53C2\u6570\u540D\uFF09\u3002\u7701\u7565\u65F6\u9ED8\u8BA4 index\uFF1B\u4E24\u8005\u90FD\u4F20\u65F6\u5FC5\u987B\u4E00\u81F4\uFF0C\u5426\u5219\u62A5\u9519" },
           x: { type: "number", description: "X \u5750\u6807\uFF08\u4FDD\u7559\u517C\u5BB9\uFF1B\u5DE5\u4F5C\u53F0\u4E0D\u4F7F\u7528\uFF09" },
           y: { type: "number", description: "Y \u5750\u6807\uFF08\u4FDD\u7559\u517C\u5BB9\uFF1B\u5DE5\u4F5C\u53F0\u4E0D\u4F7F\u7528\uFF09" },
           width: { type: "number", description: "\u903B\u8F91\u5BBD\u5EA6 px\uFF08\u8986\u76D6\u8BBE\u5907\u9884\u8BBE\uFF09" },
@@ -72576,6 +72588,17 @@ function toHostTool(tool, deps) {
         throw new Error(reportError(error, `${name} \u89E3\u6790\u5DE5\u4F5C\u76EE\u5F55\u5931\u8D25`));
       }
       try {
+        const props = tool.definition.input_schema.properties;
+        if (props && typeof props === "object" && !Array.isArray(props)) {
+          const allowed = new Set(Object.keys(props));
+          const unknown = Object.keys(args).filter((key) => !allowed.has(key));
+          if (unknown.length > 0) {
+            const known = [...allowed].join("\u3001");
+            throw new InvalidInputError(
+              `${name}\uFF1A\u672A\u77E5\u53C2\u6570 ${unknown.map((k) => `'${k}'`).join("\u3001")}\uFF1B\u672C\u6B21\u672A\u6267\u884C\uFF0C\u8BF7\u6838\u5BF9\u53C2\u6570\u540D\u3002\u5408\u6CD5\u53C2\u6570\uFF1A${known}\u3002`
+            );
+          }
+        }
         for (const [param, mode] of Object.entries(tool.pathParams ?? {})) {
           const value = args[param];
           if (typeof value !== "string" || value.length === 0) continue;

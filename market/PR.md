@@ -31,22 +31,22 @@
 
    等 GitHub Actions 的 `CI` 在 `main` 上跑通。
 
-3. **发布 npm 1.0.0**（用官方 registry，不要走镜像）：
+3. **发布 npm 1.0.1**（用官方 registry，不要走镜像）：
 
    ```bash
    npm login
    npm publish --access public --registry https://registry.npmjs.org
    ```
 
-   发布后确认 `https://registry.npmjs.org/dsh-html-studio` 的 `dist-tags.latest` 为 `1.0.0`，且 `dist.tarball` 能下载。
+   发布后确认 `https://registry.npmjs.org/dsh-html-studio` 的 `dist-tags.latest` 为 `1.0.1`，且 `dist.tarball` 能下载。
 
 4. **推送 tag**：
 
    ```bash
-   git push origin v1.0.0
+   git push origin v1.0.1
    ```
 
-   等 Release 工作流校验 `GITHUB_REPOSITORY=xiasharp2017/dsh-html-studio`、npm 版本和 `main` CI 后，创建 Release 并附上 `dsh-html-studio-1.0.0.tgz`。
+   等 Release 工作流校验 `GITHUB_REPOSITORY=xiasharp2017/dsh-html-studio`、npm 版本和 `main` CI 后，创建 Release 并附上 `dsh-html-studio-1.0.1.tgz`。
 
 ## 市场目录 PR
 

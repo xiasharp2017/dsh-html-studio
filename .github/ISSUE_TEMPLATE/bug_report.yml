@@ -31,7 +31,7 @@ body:
     attributes:
       label: 插件版本
       description: 见 tianshu.plugin.json 的 version，或 release 标签。
-      placeholder: '1.0.0'
+      placeholder: '1.0.1'
     validations:
       required: true
   - type: dropdown

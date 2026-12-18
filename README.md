@@ -1,12 +1,12 @@
 # dsh-html-studio · DeepSeek Harness HTML 工作台
 
-**包名：`dsh-html-studio`** ｜ 版本：`1.0.0`
+**包名：`dsh-html-studio`** ｜ 版本：`1.0.1`
 
 本项目授权 [DSH Plugin](https://dsh-plugin.org/) 收录本仓库，并在该站展示插件信息。
 
 把「HTML 页面 + 点选检查器 + 设计风格 + 审计」搬进 DeepSeek Harness 主面板的 bundle：代理用 8 个 `dsh_html_*` 工具写入自包含 HTML 页面，人在工作台里直接看页面、点选元素、写批注，用输入框「设计」入口（或 `/htmlstudio`）选设计系统后再让代理生成。
 
-> 说明：本插件由画布插件 `dsh-lan-canvas` 改造而来，**已去掉画布层**（React Flow、节点/连线、平移缩放、顶栏、右键菜单、画布截图与多页 ZIP 导出，以及 `dsh_html_arrange` 工具），以新包名 `dsh-html-studio` 独立发布。当前 `1.0.0` 是本仓库首个正式版本，包含：单页预览 + 左侧页面列表、点选检查器与批注、设计风格切换与服务端主题映射覆盖层（切换前只读预览、按页移除/恢复映射、导出 HTML 可选是否含映射，映射覆盖页面自定义变量、渐变、半透明颜色与 SVG 配色）、一键复制 AI 改写请求、设计审计与代码生成、HTML/PNG 导出。数据目录 `.dsh-html-studio/`、端口 `43217`、路由 `/dsh-html-studio/*`、工具前缀 `dsh_html_*`、技能名 `dsh-html-studio` 都是独立标识，可与原「画布」插件并存且互不影响。
+> 说明：本插件由画布插件 `dsh-lan-canvas` 改造而来，**已去掉画布层**（React Flow、节点/连线、平移缩放、顶栏、右键菜单、画布截图与多页 ZIP 导出，以及 `dsh_html_arrange` 工具），以新包名 `dsh-html-studio` 独立发布。当前 `1.0.1` 是本仓库首个正式版本 `1.0.0` 的补丁版，包含：单页预览 + 左侧页面列表、点选检查器与批注、设计风格切换与服务端主题映射覆盖层（切换前只读预览、按页移除/恢复映射、导出 HTML 可选是否含映射，映射覆盖页面自定义变量、渐变、半透明颜色与 SVG 配色）、一键复制 AI 改写请求、设计审计与代码生成、HTML/PNG 导出。数据目录 `.dsh-html-studio/`、端口 `43217`、路由 `/dsh-html-studio/*`、工具前缀 `dsh_html_*`、技能名 `dsh-html-studio` 都是独立标识，可与原「画布」插件并存且互不影响。
 
 ## 功能
 
@@ -32,7 +32,7 @@
 dsh plugin --profile web add dsh-html-studio
 ```
 
-发布后 24 小时内建议钉住版本：`dsh plugin --profile web add dsh-html-studio@1.0.0`。
+发布后 24 小时内建议钉住版本：`dsh plugin --profile web add dsh-html-studio@1.0.1`。
 
 图形界面：在 DSH 的 **Plugins** > **Add plugin** 中填包名 `dsh-html-studio`、仓库 URL，或选择本仓库绝对目录（本地开发目录为 link，改完代码构建后重启 DSH 生效）。
 

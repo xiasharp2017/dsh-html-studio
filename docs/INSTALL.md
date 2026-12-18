@@ -32,7 +32,7 @@ Cannot validate installed package dsh-canvas: Error: dsh: failed to read overlay
 
 ## 从旧版本迁移
 
-- 本插件使用包名 / 插件 id `dsh-html-studio`（`v1.0.0` 为独立仓库 `xiasharp2017/dsh-html-studio` 的首个正式版本），与旧画布插件 `dsh-lan-canvas` 及更早的 `dsh-canvas` 互相独立，可并存。
+- 本插件使用包名 / 插件 id `dsh-html-studio`（`v1.0.0` 为独立仓库 `xiasharp2017/dsh-html-studio` 的首个正式版本，`v1.0.1` 为其补丁版），与旧画布插件 `dsh-lan-canvas` 及更早的 `dsh-canvas` 互相独立，可并存。
 - 如果 profile 里仍以 `dsh-canvas` 或旧路径引用本插件，最稳妥的方式是：
   1. 在 **Plugins** 页面移除旧条目；
   2. 重新安装 `dsh-html-studio`（npm / 仓库 URL / 本地目录）；

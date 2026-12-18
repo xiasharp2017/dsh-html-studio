@@ -235,7 +235,18 @@ async function canvasUpsertPage(call: ToolCall): Promise<ToolResult> {
     html = str(args.html)
   }
 
-  const requestedId = str(args.id)
+  // id 与 page_id 是同一参数的两个名字（其他 dsh_html_* 工具用 page_id）；
+  // 两者都传且不一致时明确报错，避免静默选中其中一个导致写错页面。
+  const idArg = str(args.id)
+  const pageIdArg = str(args.page_id)
+  let requestedId: string | undefined
+  if (idArg !== undefined && pageIdArg !== undefined && idArg !== pageIdArg) {
+    return {
+      content: `参数冲突：id=${idArg} 与 page_id=${pageIdArg} 不一致。两者是同一个页面 id，请只传一个或传相同值；本次未写入任何页面。`,
+      isError: true,
+    }
+  }
+  requestedId = idArg ?? pageIdArg
   if (requestedId && !isSafeId(requestedId)) {
     return { content: `非法 id：${requestedId}（仅允许字母数字、下划线、连字符，1–64 位）`, isError: true }
   }
@@ -343,6 +354,9 @@ async function canvasUpsertPage(call: ToolCall): Promise<ToolResult> {
   return {
     content:
       `${existing ? '已更新' : '已写入'} HTML 页面「${node.title}」（id=${id}）。\n` +
+      (requestedId === undefined
+        ? `注意：本次未指定页面 id，已写入默认页面 index。若要新建其他页面，必须显式传 id 或 page_id。\n`
+        : `请核对：本次${existing ? '更新' : '新建'}的目标页面 id=${id}${existing ? '（已存在的页面）' : '（新页面）'}。\n`) +
       (pageHtml !== undefined ? `原型文件：${join(call.cwd, rel)}\n` : `原型 HTML 未改动（仅更新了节点信息）。\n`) +
       `工作台 URL：${url}\n` +
       `项目：${projectHint(call.cwd)}` +
@@ -1515,14 +1529,15 @@ export const tools: TpiTool[] = [
   {
     definition: {
       name: 'dsh_html_upsert_page',
-      description: '写入或更新 HTML 页面（省略 id 默认 index；可传其他 id 新建/更新对应页面；可内联资源）。先 dsh_html_open；页面必须自包含，外链会被工作台 CSP 拦截',
+      description: '写入或更新 HTML 页面（省略 id/page_id 默认 index；可传其他 id 新建/更新对应页面；可内联资源）。id 与 page_id 完全等价，推荐与其他 dsh_html_* 工具统一用 page_id。先 dsh_html_open；页面必须自包含，外链会被工作台 CSP 拦截',
       input_schema: {
         type: 'object',
         properties: {
           html_path: { type: 'string', description: '已有 HTML 文件路径（工作区内，优先于 html）；一般不要用，请直接用 html 内联，避免在工作区产生多余文件' },
           html: { type: 'string', description: '内联 HTML（推荐方式：原型只存放在 .dsh-html-studio/pages/，不要另建文件夹）。原型必须自包含：外链与相对路径会被工作台 CSP 拦截，请内联。更新已有页面的元数据时可省略' },
           title: { type: 'string', description: '页面标题' },
-          id: { type: 'string', description: '页面 id（字母数字/_/-）。省略时默认 index；传其他 id 可新建或更新对应页面。更新已有页面时未指定字段保持原值' },
+          id: { type: 'string', description: '页面 id（字母数字/_/-）。省略时默认 index；传其他 id 可新建或更新对应页面。更新已有页面时未指定字段保持原值。与 page_id 等价，两者都传时必须一致' },
+          page_id: { type: 'string', description: '页面 id（与 id 完全等价的别名，推荐与其他 dsh_html_* 工具统一用这个参数名）。省略时默认 index；两者都传时必须一致，否则报错' },
           x: { type: 'number', description: 'X 坐标（保留兼容；工作台不使用）' },
           y: { type: 'number', description: 'Y 坐标（保留兼容；工作台不使用）' },
           width: { type: 'number', description: '逻辑宽度 px（覆盖设备预设）' },

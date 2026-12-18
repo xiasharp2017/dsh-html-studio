@@ -13,6 +13,7 @@
  */
 import { isAbsolute, relative, resolve } from 'node:path'
 import { reportError } from '../errors.js'
+import { InvalidInputError } from '../ids.js'
 import { PathBoundaryError } from '../paths.js'
 import type { TpiTool } from '../tools.js'
 import type { HostToolDefinition, ToolRunContext, WorkingDirectoryService } from './types.js'
@@ -81,6 +82,20 @@ export function toHostTool(tool: TpiTool, deps: ToolAdapterDeps): HostToolDefini
         throw new Error(reportError(error, `${name} 解析工作目录失败`))
       }
       try {
+        // DSH 宿主不执行 JSON Schema 校验，未知参数会被领域层静默忽略并回落到默认行为
+        // （例如把 page_id 传成别的名字就写到了默认页 index）。这里按各工具 schema 的
+        // properties 白名单显式拒绝未知参数，把「静默写错」变成「当场报错」。
+        const props = tool.definition.input_schema.properties
+        if (props && typeof props === 'object' && !Array.isArray(props)) {
+          const allowed = new Set(Object.keys(props as Record<string, unknown>))
+          const unknown = Object.keys(args).filter((key) => !allowed.has(key))
+          if (unknown.length > 0) {
+            const known = [...allowed].join('、')
+            throw new InvalidInputError(
+              `${name}：未知参数 ${unknown.map((k) => `'${k}'`).join('、')}；本次未执行，请核对参数名。合法参数：${known}。`,
+            )
+          }
+        }
         for (const [param, mode] of Object.entries(tool.pathParams ?? {})) {
           const value = args[param]
           if (typeof value !== 'string' || value.length === 0) continue

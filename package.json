@@ -1,6 +1,6 @@
 {
   "name": "dsh-html-studio",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "dsh-html-studio：单页 HTML 设计工作台（由画布源码改造，默认全屏显示一个带探针的 HTML 页面，支持点选联动/主会话对话/agent 直接改文件；数据独立存放于 .dsh-html-studio/）",
   "license": "Apache-2.0",
   "type": "module",
