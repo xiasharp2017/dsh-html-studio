@@ -38,6 +38,7 @@ import {
   readSelection,
   removeComments,
   removeNode,
+  renameNode,
   setCommentsResolved,
   writeSelection,
   type Selection,
@@ -343,6 +344,7 @@ function routeRequest(req: http.IncomingMessage, res: http.ServerResponse): void
     if (path === '/api/comments') return handleComments(req, res)
     if (path === '/api/design-style') return handleDesignStyle(req, res)
     if (path === '/api/design-style-preview') return handleDesignStylePreview(req, res)
+    if (path === '/api/page-rename') return handlePageRename(req, res)
     if (path === '/api/page-delete') return handlePageDelete(req, res)
     if (path === '/api/page-png') return handlePagePng(req, res)
     if (path === '/api/theme-map') return handleThemeMap(req, res)
@@ -548,6 +550,24 @@ function handleThemeMap(req: http.IncomingMessage, res: http.ServerResponse): vo
     }
     const result = applyProjectStyle(cwd, styleId)
     return sendJson(res, { ok: true, action, ...result })
+  })
+}
+
+function handlePageRename(req: http.IncomingMessage, res: http.ServerResponse): void {
+  readJsonBody(req, res, (body) => {
+    const cwd = String(body.__cwd)
+    const id = typeof body.id === 'string' ? body.id : ''
+    if (!id) return send(res, 400, 'application/json; charset=utf-8', JSON.stringify({ error: 'missing page id' }))
+    assertSafeId(id)
+    const rawTitle = typeof body.title === 'string' ? body.title : ''
+    const title = rawTitle.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 120)
+    if (!title) return send(res, 400, 'application/json; charset=utf-8', JSON.stringify({ error: '页面名称不能为空' }))
+    const project = readProject(cwd)
+    if (!project.nodes.some((n) => n.id === id)) {
+      return send(res, 404, 'application/json; charset=utf-8', JSON.stringify({ error: 'page not found' }))
+    }
+    renameNode(cwd, id, title)
+    return sendJson(res, { ok: true, id, title })
   })
 }
 

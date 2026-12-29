@@ -45,6 +45,29 @@ export const CSS = `
 .dshc-ball__dot[data-state="error"]{background:var(--dsw-alias-state-error-primary)}
 .dshc-chat{position:absolute;left:14px;bottom:66px;z-index:8;display:flex;flex-direction:column;width:min(440px,calc(100% - 28px));height:auto;min-height:300px;max-height:min(560px,calc(100% - 86px));border:1px solid var(--dsw-alias-border-l1);border-radius:14px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);box-shadow:0 18px 48px rgba(0,0,0,.28);overflow:hidden}
 .dshc-chat__head{display:flex;align-items:center;gap:8px;flex:0 0 44px;height:44px;padding:0 8px 0 14px;border-bottom:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base)}
+.dshc-chat__bar{display:flex;align-items:center;gap:6px;flex:0 0 auto;min-height:36px;padding:5px 10px;border-bottom:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}
+.dshc-chat__control{display:flex;align-items:center;gap:4px;min-width:0;flex:1 1 0}
+.dshc-chat__control--model{flex:1.2 1 0}
+.dshc-chat__control-label{flex:none;font-size:11px;color:var(--dsw-alias-label-secondary)}
+.dshc-chat__select{flex:1 1 auto;min-width:0;height:25px;max-width:100%;padding:0 4px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:11px;cursor:pointer}
+.dshc-chat__select:disabled{opacity:.55;cursor:default}
+.dshc-chat__select:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.dshc-chat__drop{position:absolute;inset:44px 8px 8px;z-index:12;display:flex;align-items:center;justify-content:center;border:2px dashed var(--dsw-alias-brand-primary);border-radius:12px;background:color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, var(--dsw-alias-bg-base));color:var(--dsw-alias-label-primary);font-size:13px;pointer-events:none}
+.dshc-chat__attachments{display:flex;flex-wrap:wrap;gap:6px;padding:4px 2px 6px}
+.dshc-attach{position:relative;display:flex;align-items:center;gap:6px;max-width:100%;height:52px;padding:4px 22px 4px 4px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-2);font-size:11px;color:var(--dsw-alias-label-primary)}
+.dshc-attach[data-status="error"]{border-color:var(--dsw-alias-state-error-primary)}
+.dshc-attach__thumb{width:42px;height:42px;object-fit:cover;border-radius:6px;flex:none;background:var(--dsw-alias-bg-base)}
+.dshc-attach__icon{display:flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:6px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);flex:none}
+.dshc-attach__body{display:flex;flex-direction:column;gap:2px;min-width:0}
+.dshc-attach__name{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dshc-attach__state{font-size:10px;color:var(--dsw-alias-label-secondary)}
+.dshc-attach[data-status="error"] .dshc-attach__state{color:var(--dsw-alias-state-error-primary)}
+.dshc-attach__remove{position:absolute;top:2px;right:2px;display:flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:0;border-radius:50%;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);cursor:pointer}
+.dshc-attach__remove:hover{color:var(--dsw-alias-state-error-primary)}
+.dshc-chat__toolbtn{display:inline-flex;flex:none;align-items:center;justify-content:center;width:28px;height:28px;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}
+.dshc-chat__toolbtn:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+.dshc-chat__toolbtn:disabled{opacity:.45;cursor:default}
+.dshc-chat__file{display:none}
 .dshc-chat__dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--dsw-alias-state-idle-primary)}
 .dshc-chat__dot[data-state="running"]{background:var(--dsw-alias-state-success-primary)}
 .dshc-chat__title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600}
@@ -283,4 +306,14 @@ export function ExpandIcon({ size = 15 }: IconProps): React.ReactElement {
   React.createElement('path', { d: 'M13.4 2.6 8.6 7.4' }),
   React.createElement('path', { d: 'M6.4 13.4H2.6V9.6' }),
   React.createElement('path', { d: 'M2.6 13.4l4.8-4.8' }))
+}
+
+/** 添加附件图标（回形针）。 */
+export function PaperclipIcon({ size = 15 }: IconProps): React.ReactElement {
+  return React.createElement('svg', {
+    width: size, height: size, viewBox: '0 0 16 16', fill: 'none',
+    stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round',
+    'aria-hidden': true, focusable: false,
+  },
+  React.createElement('path', { d: 'M11.8 7.2 6.4 12.6a2.6 2.6 0 0 1-3.7-3.7l6.1-6.1a1.8 1.8 0 0 1 2.5 2.5l-6.1 6.1a1 1 0 0 1-1.4-1.4l5.4-5.4' }))
 }

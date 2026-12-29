@@ -61923,6 +61923,18 @@ function removeNode(cwd, id, tx) {
   }
   return project;
 }
+function renameNode(cwd, id, title, tx) {
+  assertSafeId(id);
+  if (!tx) return withProjectTransaction(cwd, (current) => renameNode(cwd, id, title, current));
+  if (typeof title !== "string" || !title.trim()) throw new InvalidInputError("\u9875\u9762\u6807\u9898\u4E0D\u80FD\u4E3A\u7A7A");
+  const project = readProject(cwd, tx);
+  const node = project.nodes.find((n) => n.id === id);
+  if (!node) throw new InvalidInputError(`\u8282\u70B9\u4E0D\u5B58\u5728\uFF1A${id}`);
+  node.title = title;
+  node.updatedAt = Date.now();
+  writeProjectAtomic(cwd, project, true, tx);
+  return project;
+}
 function selectionFile(cwd) {
   return join3(projectDir(cwd), "selection.json");
 }
@@ -67753,6 +67765,7 @@ function routeRequest(req, res) {
     if (path14 === "/api/comments") return handleComments(req, res);
     if (path14 === "/api/design-style") return handleDesignStyle(req, res);
     if (path14 === "/api/design-style-preview") return handleDesignStylePreview(req, res);
+    if (path14 === "/api/page-rename") return handlePageRename(req, res);
     if (path14 === "/api/page-delete") return handlePageDelete(req, res);
     if (path14 === "/api/page-png") return handlePagePng(req, res);
     if (path14 === "/api/theme-map") return handleThemeMap(req, res);
@@ -67925,6 +67938,23 @@ function handleThemeMap(req, res) {
     }
     const result = applyProjectStyle(cwd, styleId);
     return sendJson(res, { ok: true, action, ...result });
+  });
+}
+function handlePageRename(req, res) {
+  readJsonBody(req, res, (body) => {
+    const cwd = String(body.__cwd);
+    const id = typeof body.id === "string" ? body.id : "";
+    if (!id) return send(res, 400, "application/json; charset=utf-8", JSON.stringify({ error: "missing page id" }));
+    assertSafeId(id);
+    const rawTitle = typeof body.title === "string" ? body.title : "";
+    const title = rawTitle.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 120);
+    if (!title) return send(res, 400, "application/json; charset=utf-8", JSON.stringify({ error: "\u9875\u9762\u540D\u79F0\u4E0D\u80FD\u4E3A\u7A7A" }));
+    const project = readProject(cwd);
+    if (!project.nodes.some((n) => n.id === id)) {
+      return send(res, 404, "application/json; charset=utf-8", JSON.stringify({ error: "page not found" }));
+    }
+    renameNode(cwd, id, title);
+    return sendJson(res, { ok: true, id, title });
   });
 }
 function handlePageDelete(req, res) {

@@ -9,6 +9,7 @@
  */
 import * as React from 'react'
 import { canvasLaunchUrl, postDesignMode } from './api.js'
+import { mainViewSessionId } from './chatBridge.js'
 import { CanvasChat } from './CanvasChat.js'
 import { activeDesignForCwd, anyActiveDesign, setDesignView, subscribe, snapshot } from './store.js'
 import { Styles, ChatIcon, ExternalIcon, RefreshIcon } from './ui.js'
@@ -40,7 +41,7 @@ function writeChatOpen(open: boolean): void {
   }
 }
 
-export function CanvasPanel({ ctx, t, useSessions, useSessionStatus }: Props): React.ReactElement {
+export function CanvasPanel({ ctx, t, useSessions, useSessionStatus, useWorkspaces }: Props): React.ReactElement {
   useSync()
   const currentSessionId = readCurrentSessionId(useSessions)
   const cwd = readCurrentCwd(useSessions)
@@ -212,6 +213,7 @@ export function CanvasPanel({ ctx, t, useSessions, useSessionStatus }: Props): R
           sessionId: currentSessionId,
           useSessions,
           useSessionStatus,
+          useWorkspaces,
           onClose: closeChat,
           onOpenConversation: backToChat,
         })))))
@@ -222,22 +224,17 @@ function useSync(): number {
   return React.useSyncExternalStore(subscribe, snapshot, snapshot)
 }
 
-/** 当前主视图保留的会话 id（主面板没有 Session 绑定）。 */
+/** 当前主视图保留的会话 id（主面板没有 Session 绑定）。按宿主规则上溯到普通祖先会话。 */
 function readCurrentSessionId(useSessions: SelectorHook | undefined): string | null {
   if (!useSessions) return null
-  return useSessions((state: any) => {
-    const values = Object.values(state?.byId ?? {}) as any[]
-    const retained = values.find((entry) => (entry?.retainedBy?.mainView ?? 0) > 0)
-    return retained?.id ?? null
-  }) ?? null
+  return useSessions((state: any) => mainViewSessionId(state)) ?? null
 }
 
 /** 当前主视图会话的工作目录。 */
 function readCurrentCwd(useSessions: SelectorHook | undefined): string | null {
   if (!useSessions) return null
   return useSessions((state: any) => {
-    const values = Object.values(state?.byId ?? {}) as any[]
-    const retained = values.find((entry) => (entry?.retainedBy?.mainView ?? 0) > 0)
-    return retained?.cwd ?? null
+    const id = mainViewSessionId(state)
+    return (id && state?.byId?.[id]?.cwd) ?? null
   }) ?? null
 }

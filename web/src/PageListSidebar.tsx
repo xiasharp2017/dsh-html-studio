@@ -1,17 +1,28 @@
 /**
  * 左侧页面列表：列出项目中的所有 HTML 页面，点击切换右侧预览（同一时刻只渲染一个）。
- * 头部可手动收起；每项悬停显示删除按钮，确认后删除页面及其批注。
+ * 头部可手动收起；右缘可拖动调整宽度；每项悬停显示重命名与删除按钮，确认后删除页面及其批注。
  */
-import { useEffect, useState } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
 import type { ApiDesignCatalog, ApiPageNode, ApiThemeMapSummary } from './api'
-import { ChevronLeftIcon, DeviceIcon, TrashIcon } from './icons'
+import { SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_STEP } from './constants'
+import { ChevronLeftIcon, DeviceIcon, PenIcon, TrashIcon } from './icons'
 import { StyleSwitcher } from './StyleSwitcher'
 
 export interface PageListSidebarProps {
   nodes: ApiPageNode[]
   currentId: string | null
+  width: number
+  onResize: (width: number) => void
   onPick: (id: string) => void
   onCollapse: () => void
+  onRename: (id: string, title: string) => Promise<boolean>
+  renamingId: string | null
   onDelete: (id: string) => Promise<void>
   deletingId: string | null
   catalog: ApiDesignCatalog | null
@@ -29,8 +40,12 @@ export interface PageListSidebarProps {
 export function PageListSidebar({
   nodes,
   currentId,
+  width,
+  onResize,
   onPick,
   onCollapse,
+  onRename,
+  renamingId,
   onDelete,
   deletingId,
   catalog,
@@ -45,21 +60,95 @@ export function PageListSidebar({
   rewriteBusy = false,
 }: PageListSidebarProps) {
   const [pending, setPending] = useState<ApiPageNode | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [draft, setDraft] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
+  const dragRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null)
   const pageMap = new Map((themeMap?.pages ?? []).map((p) => [p.id, p]))
 
-  // 页面被其他来源删除时，关掉失效的确认弹窗。
+  // 页面被其他来源删除时，关掉失效的确认弹窗与重命名输入框。
   useEffect(() => {
     if (pending && !nodes.some((n) => n.id === pending.id)) setPending(null)
-  }, [nodes, pending])
+    if (editingId && !nodes.some((n) => n.id === editingId)) setEditingId(null)
+  }, [nodes, pending, editingId])
+
+  useEffect(() => {
+    if (editingId) {
+      inputRef.current?.focus()
+      inputRef.current?.select()
+    }
+  }, [editingId])
+
+  useEffect(() => {
+    return () => document.body.classList.remove('dsh-studio-resizing')
+  }, [])
 
   useEffect(() => {
     if (!pending) return
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && deletingId !== pending.id) setPending(null)
+      if (event.key === 'Escape' && !editingId && deletingId !== pending.id) setPending(null)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [deletingId, pending])
+  }, [deletingId, editingId, pending])
+
+  const startEditing = (node: ApiPageNode): void => {
+    if (renamingId) return
+    setEditingId(node.id)
+    setDraft(node.title)
+  }
+
+  const cancelEditing = (): void => {
+    setEditingId(null)
+    setDraft('')
+  }
+
+  const commitEditing = (): void => {
+    const id = editingId
+    if (!id) return
+    const next = draft.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 120)
+    const original = nodes.find((n) => n.id === id)?.title ?? ''
+    cancelEditing()
+    if (next && next !== original) void onRename(id, next)
+  }
+
+  const onResizerPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    dragRef.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: width }
+    event.currentTarget.setPointerCapture(event.pointerId)
+    document.body.classList.add('dsh-studio-resizing')
+  }
+
+  const onResizerPointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const drag = dragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    const next = Math.min(SIDEBAR_WIDTH_MAX, Math.max(SIDEBAR_WIDTH_MIN, Math.round(drag.startWidth + event.clientX - drag.startX)))
+    onResize(next)
+  }
+
+  const endResizerDrag = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const drag = dragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    dragRef.current = null
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+    document.body.classList.remove('dsh-studio-resizing')
+  }
+
+  const onResizerKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault()
+      onResize(Math.max(SIDEBAR_WIDTH_MIN, width - SIDEBAR_WIDTH_STEP))
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      onResize(Math.min(SIDEBAR_WIDTH_MAX, width + SIDEBAR_WIDTH_STEP))
+    } else if (event.key === 'Home' || event.key === 'Enter') {
+      event.preventDefault()
+      onResize(SIDEBAR_WIDTH_DEFAULT)
+    }
+  }
 
   return (
     <aside className="sidebar" aria-label="页面列表">
@@ -81,28 +170,56 @@ export function PageListSidebar({
           const mp = pageMap.get(n.id)
           const mapped = mp?.mapped ?? 0
           return (
-          <li key={n.id} className="sidebar__row">
-            <button
-              type="button"
-              className={`sidebar__item${n.id === currentId ? ' is-active' : ''}`}
-              onClick={() => onPick(n.id)}
-              title={`${n.title} · ${n.width}×${n.height}`}
-              aria-current={n.id === currentId ? 'page' : undefined}
-            >
-              <DeviceIcon type={n.deviceType} size={14} />
-              <span className="sidebar__title">{n.title}</span>
-              {mapped > 0 && (
-                <span
-                  className="sidebar__map-badge"
-                  title={`已应用主题映射 ${mapped} 处${mp && mp.skipped > 0 ? `，跳过 ${mp.skipped} 处` : ''}`}
-                >
-                  映射 {mapped}
+          <li key={n.id} className={`sidebar__row${editingId === n.id ? ' is-editing' : ''}`}>
+            {editingId === n.id ? (
+              <form
+                className="sidebar__rename-form"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  commitEditing()
+                }}
+              >
+                <input
+                  ref={inputRef}
+                  className="sidebar__rename-input"
+                  value={draft}
+                  maxLength={120}
+                  aria-label={`修改页面「${n.title}」的名称`}
+                  onChange={(event) => setDraft(event.target.value)}
+                  onBlur={commitEditing}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      cancelEditing()
+                    }
+                  }}
+                />
+              </form>
+            ) : (
+              <button
+                type="button"
+                className={`sidebar__item${n.id === currentId ? ' is-active' : ''}`}
+                onClick={() => onPick(n.id)}
+                onDoubleClick={() => startEditing(n)}
+                title={`${n.title} · ${n.width}×${n.height}（双击可改名）`}
+                aria-current={n.id === currentId ? 'page' : undefined}
+              >
+                <DeviceIcon type={n.deviceType} size={14} />
+                <span className="sidebar__title">{n.title}</span>
+                {mapped > 0 && (
+                  <span
+                    className="sidebar__map-badge"
+                    title={`已应用主题映射 ${mapped} 处${mp && mp.skipped > 0 ? `，跳过 ${mp.skipped} 处` : ''}`}
+                  >
+                    映射 {mapped}
+                  </span>
+                )}
+                <span className="sidebar__size">
+                  {n.width}×{n.height}
                 </span>
-              )}
-              <span className="sidebar__size">
-                {n.width}×{n.height}
-              </span>
-            </button>
+              </button>
+            )}
             {mapped > 0 && (
               <button
                 type="button"
@@ -115,6 +232,16 @@ export function PageListSidebar({
                 解除映射
               </button>
             )}
+            <button
+              type="button"
+              className="sidebar__rename"
+              onClick={() => startEditing(n)}
+              disabled={Boolean(renamingId) || deletingId === n.id}
+              title={`重命名页面「${n.title}」`}
+              aria-label={`重命名页面「${n.title}」`}
+            >
+              <PenIcon size={13} />
+            </button>
             <button
               type="button"
               className="sidebar__delete"
@@ -205,6 +332,23 @@ export function PageListSidebar({
           </div>
         </div>
       )}
+      <div
+        className="sidebar__resizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="调整页面列表宽度"
+        aria-valuemin={SIDEBAR_WIDTH_MIN}
+        aria-valuemax={SIDEBAR_WIDTH_MAX}
+        aria-valuenow={width}
+        tabIndex={0}
+        title="拖动调整宽度，双击复位"
+        onPointerDown={onResizerPointerDown}
+        onPointerMove={onResizerPointerMove}
+        onPointerUp={endResizerDrag}
+        onPointerCancel={endResizerDrag}
+        onDoubleClick={() => onResize(SIDEBAR_WIDTH_DEFAULT)}
+        onKeyDown={onResizerKeyDown}
+      />
     </aside>
   )
 }

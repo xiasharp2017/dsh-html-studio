@@ -32,6 +32,7 @@ export interface PendingSubmissionLike {
   text?: string
   time?: number
   placement?: string
+  attachments?: readonly PendingSubmissionAttachmentLike[]
 }
 
 export interface SessionSnapshotLike {
@@ -45,10 +46,21 @@ export interface SubmissionHandleLike {
 }
 
 /** `SessionFace` 里画布内对话用到的部分（其余字段不关心）。 */
+/** 一条 prompt 内容块：文本、已暂存凭证、或编码器内联图片。 */
+export type PromptContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'file'; receiptId: string }
+  | { type: 'image'; data: string; mediaType?: string }
+
+export interface PendingSubmissionAttachmentLike {
+  type: 'image' | 'file'
+  value: Record<string, unknown>
+}
+
 export interface SessionFaceLike extends SnapshotSource<SessionSnapshotLike> {
   projections?: { faceOf(key: string): SnapshotSource<unknown> }
   prompt(
-    content: readonly { type: 'text'; text: string }[],
+    content: readonly PromptContentPart[],
     mode: 'queue' | 'steer',
     signal?: AbortSignal,
     requestId?: string,
@@ -57,7 +69,9 @@ export interface SessionFaceLike extends SnapshotSource<SessionSnapshotLike> {
   beginSubmission?(input: {
     mode: 'queue' | 'steer'
     text: string
-    attachments: readonly unknown[]
+    attachments: readonly PendingSubmissionAttachmentLike[]
+    onAccept?: () => void
+    onRetire?: (settlement: { reason: 'observed' | 'failed' }) => void
   }): SubmissionHandleLike
 }
 
@@ -78,9 +92,163 @@ export interface ChatSnapshotLike {
 
 export interface ChatTargetLike extends SnapshotSource<ChatSnapshotLike | undefined> {}
 
+export interface SessionReferenceLike {
+  readonly sessionId?: string
+  readonly ready: Promise<unknown>
+  release(): void
+}
+
 export interface SessionsServiceLike {
   binding(id: string): SessionBindingLike | undefined
   scope(id: string): { get(name: string): unknown } | undefined
+  retain?(
+    target: string,
+    options: {
+      source: string
+      facets?: Record<string, true>
+      connection?: boolean
+    },
+  ): SessionReferenceLike
+}
+
+/** 画布内独立保留一个会话，触发宿主打开其历史并激活模型目录；不支持时返回 null。 */
+export function retainChatSession(ctx: ClientContext, sessionId: string): SessionReferenceLike | null {
+  const sessions = ctx.get('sessions') as SessionsServiceLike | undefined
+  if (typeof sessions?.retain !== 'function') return null
+  try {
+    return sessions.retain(sessionId, {
+      source: 'dsh-html-studio',
+      facets: { conversation: true },
+    })
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 宿主 Workspace Controller 客户端服务（`super(ctx, 'workspaces')`）。
+ *
+ * `list` 是 `ClientWorkspaceModel` 本体，同时实现 ObservableSnapshot：
+ * `getSnapshot()` 给出 `WorkspaceSnapshot.archivedSessionIds`（注册表全局归档集，
+ * 与 `useWorkspaces` 标准 props 同源），`subscribe()` 在归档/取消归档推送时失效。
+ */
+export interface WorkspacesServiceLike {
+  list?: {
+    getSnapshot(): { archivedSessionIds?: readonly string[] }
+    subscribe(listener: () => void): () => void
+  }
+}
+
+/** 读取注册表全局归档会话集合；宿主服务不可用时安全降级为空集。 */
+export function readArchivedSessionIds(ctx: ClientContext): readonly string[] {
+  try {
+    const workspaces = ctx.get('workspaces') as WorkspacesServiceLike | undefined
+    const ids = workspaces?.list?.getSnapshot?.().archivedSessionIds
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** 订阅归档集合变化，返回取消订阅；宿主服务不可用时返回空操作。 */
+export function subscribeArchivedSessionIds(ctx: ClientContext, listener: () => void): () => void {
+  try {
+    const workspaces = ctx.get('workspaces') as WorkspacesServiceLike | undefined
+    return workspaces?.list?.subscribe?.(listener) ?? (() => {})
+  } catch {
+    return () => {}
+  }
+}
+
+/**
+ * 主视图当前会话 id。
+ *
+ * 宿主 `currentRowSessionId` 从 `retainedBy.mainView` 标记的行出发，沿 parentId 上溯到
+ * 第一个既不是 subagent 也不是 side 的祖先。主界面若正在看子代理，画布对话也应该
+ * 跟随这个祖先会话，而不是子代理本身。
+ */
+export function mainViewSessionId(state: unknown): string | null {
+  const byId = (state as { byId?: Record<string, SessionSummaryLike> } | undefined)?.byId ?? {}
+  let current = Object.values(byId).find((row) => (row?.retainedBy?.mainView ?? 0) > 0)?.id
+  const seen = new Set<string>()
+  while (current && !seen.has(current)) {
+    seen.add(current)
+    const row = byId[current]
+    if (!row || (row.origin !== 'subagent' && row.origin !== 'side') || typeof row.parentId !== 'string') break
+    current = row.parentId
+  }
+  return typeof current === 'string' ? current : null
+}
+
+export interface SessionSummaryLike {
+  id?: string
+  title?: string
+  displayTitle?: string
+  cwd?: string
+  parentId?: string
+  origin?: string
+  blank?: boolean
+  retainedBy?: { mainView?: number }
+}
+
+export interface ChatSessionOption {
+  id: string
+  title: string
+}
+
+/**
+ * 生成画布内「会话」下拉选项，复刻宿主 Workspace 浏览器的可见性规则。
+ *
+ * 宿主 `SessionListState.ids` 是完整的 Host 列表（`byId` 里还有 retained subagent 回退行），
+ * 而主界面通过 `sessionVisible` 过滤：
+ *   - `origin === 'subagent' | 'side'` 一律不显示（子代理走父会话头部目录，侧边会话走右侧栏）；
+ *   - `blank` 会话只保留当前选中的那一个；
+ *   - 归档行由注册表全局归档集 `WorkspaceSnapshot.archivedSessionIds` 控制，
+ *     通过 `useWorkspaces` / `ctx.get('workspaces').list` 读取（见 `readArchivedSessionIds`）。
+ * 直接拿 `ids` 渲染会把后台代理批量生成的几十个子代理会话全塞进下拉框，且它们共用
+ * 同一个 displayTitle，于是出现大量同名重复项、与主会话列表不一致。
+ *
+ * 另外做 id 去重、同名消歧与数量上限，避免异常快照撑爆原生 select。
+ */
+export function chatSessionOptions(
+  state: unknown,
+  archived: readonly string[] = [],
+  limit = 200,
+): ChatSessionOption[] {
+  const snapshot = state as {
+    ids?: readonly string[]
+    byId?: Record<string, SessionSummaryLike>
+  } | undefined
+  const byId = snapshot?.byId ?? {}
+  const ids = Array.isArray(snapshot?.ids) ? snapshot.ids : Object.keys(byId)
+  const current = mainViewSessionId(state)
+  const archivedSet = new Set(archived)
+  const seen = new Set<string>()
+  const options: ChatSessionOption[] = []
+  for (const id of ids) {
+    if (typeof id !== 'string' || seen.has(id)) continue
+    const row = byId[id]
+    if (!row) continue
+    // 与宿主 dsh-client-ui-workspace/src/client/tree.ts 的 sessionVisible 对齐。
+    if (row.origin === 'subagent' || row.origin === 'side') continue
+    if (row.blank === true && id !== current) continue
+    if (archivedSet.has(id)) continue
+    seen.add(id)
+    const label = (typeof row.displayTitle === 'string' && row.displayTitle)
+      || (typeof row.title === 'string' && row.title)
+      || id
+    options.push({ id, title: label })
+    if (options.length >= limit) break
+  }
+  // 同名项追加短 id 后缀，保证用户能区分（宿主树里同题会话也靠位置/工作区分组区分）。
+  const counts = new Map<string, number>()
+  for (const option of options) counts.set(option.title, (counts.get(option.title) ?? 0) + 1)
+  for (const option of options) {
+    if ((counts.get(option.title) ?? 0) > 1) {
+      option.title = `${option.title} · ${option.id.slice(0, 8)}`
+    }
+  }
+  return options
 }
 
 export interface UiConversationLike {
@@ -263,11 +431,14 @@ export function chatRows(
   }
   pending.forEach((entry, index) => {
     const text = typeof entry.text === 'string' ? entry.text.trim() : ''
-    if (!text) return
+    const attachments = Array.isArray(entry.attachments) ? entry.attachments : []
+    const attachmentText = attachments.map((item) => item.type === 'image' ? '[图片]' : '[文件]').join('\n')
+    const combined = [text, attachmentText].filter(Boolean).join('\n').trim()
+    if (!combined) return
     rows.push({
       key: `pending:${typeof entry.time === 'number' ? entry.time : index}:${index}`,
       role: 'user',
-      text,
+      text: combined,
       time: typeof entry.time === 'number' ? entry.time : 0,
       pending: true,
     })
@@ -286,23 +457,51 @@ export function pendingRowsOf(binding: SessionBindingLike | null): readonly Pend
   }
 }
 
+/** 待发送的一条已暂存附件（与宿主 composer 的暂存凭证对齐）。 */
+export interface ChatAttachmentToSend {
+  kind: 'image' | 'file'
+  name?: string
+  previewUrl?: string
+  receiptId?: string
+  inlineImage?: { type: 'image'; data: string; mediaType?: string }
+  pendingAttachment?: PendingSubmissionAttachmentLike
+}
+
 /**
- * 发送一条文本消息（排到当前会话的 Turn 队列）。
+ * 发送一条消息（文本 + 可选附件，排到当前会话的 Turn 队列）。
  *
  * 先注册本地回显，再走 `prompt()`；失败时回收回显，避免输入框里留下幽灵消息。
  * @param binding - 目标会话绑定。
- * @param text - 用户输入；空白直接忽略。
+ * @param text - 用户输入；无文本但有附件时也可发送。
+ * @param attachments - 已上传的附件（按选择顺序）。
  * @param signal - 取消整轮提交。
  */
-export async function sendChatText(binding: SessionBindingLike, text: string, signal?: AbortSignal): Promise<void> {
+export async function sendChatContent(
+  binding: SessionBindingLike,
+  text: string,
+  attachments: readonly ChatAttachmentToSend[] = [],
+  signal?: AbortSignal,
+): Promise<void> {
   const trimmed = text.trim()
-  if (!trimmed) return
+  const content: PromptContentPart[] = []
+  for (const item of attachments) {
+    if (item.receiptId) content.push({ type: 'file', receiptId: item.receiptId })
+    else if (item.inlineImage) content.push(item.inlineImage)
+  }
+  if (trimmed) content.push({ type: 'text', text: trimmed })
+  if (content.length === 0) return
   const session = binding.session
   let requestId: string | undefined
   let abandon: (() => void) | undefined
   if (typeof session.beginSubmission === 'function') {
     try {
-      const handle = session.beginSubmission({ mode: 'queue', text: trimmed, attachments: [] })
+      const handle = session.beginSubmission({
+        mode: 'queue',
+        text: trimmed,
+        attachments: attachments.map((item) => item.pendingAttachment).filter(
+          (item): item is PendingSubmissionAttachmentLike => item !== undefined,
+        ),
+      })
       requestId = handle?.requestId
       abandon = typeof handle?.abandon === 'function' ? handle.abandon : undefined
     } catch {
@@ -310,7 +509,7 @@ export async function sendChatText(binding: SessionBindingLike, text: string, si
     }
   }
   try {
-    const result = await session.prompt([{ type: 'text', text: trimmed }], 'queue', signal, requestId)
+    const result = await session.prompt(content, 'queue', signal, requestId)
     if (result?.ok !== true) throw new Error(result?.error?.message ?? '发送失败')
   } catch (error) {
     try {
@@ -320,6 +519,153 @@ export async function sendChatText(binding: SessionBindingLike, text: string, si
     }
     throw error
   }
+}
+
+/** 发送一条纯文本消息（兼容旧调用方）。 */
+export async function sendChatText(binding: SessionBindingLike, text: string, signal?: AbortSignal): Promise<void> {
+  await sendChatContent(binding, text, [], signal)
+}
+
+/** 宿主模型选择目录（与 /model、主 composer 共用同一份状态）。 */
+export interface ModelDirectoryStateLike {
+  current?: { provider: string; model: string; reasoningEffort?: string } | null
+  groups?: readonly {
+    id: string
+    name: string
+    models: readonly {
+      id: string
+      name: string
+      description?: string
+      reasoning?: {
+        efforts: readonly { id: string; name: string; description?: string }[]
+        defaultEffort?: string
+      }
+    }[]
+  }[]
+  status?: 'idle' | 'loading' | 'ready' | 'selecting' | 'error'
+  pending?: unknown
+  error?: string | null
+}
+
+export interface ModelDirectoryLike {
+  store: SnapshotSource<ModelDirectoryStateLike>
+  load?(): Promise<ModelDirectoryStateLike>
+  select(selection: {
+    provider: string
+    model: string
+    reasoningEffort?: string
+  }): Promise<{ ok: boolean; error?: { message?: string } }>
+}
+
+export interface ModelDirectoriesLike {
+  directoryFor(sessionId: string): ModelDirectoryLike
+}
+
+/** 读取会话级模型目录；宿主未提供时返回 null。 */
+export function resolveModelDirectory(ctx: ClientContext, sessionId: string | null): ModelDirectoryLike | null {
+  if (!sessionId) return null
+  const service = ctx.get('modelDirectories') as ModelDirectoriesLike | undefined
+  if (typeof service?.directoryFor !== 'function') return null
+  try {
+    const directory = service.directoryFor(sessionId)
+    return directory && typeof directory.store?.subscribe === 'function' ? directory : null
+  } catch {
+    return null
+  }
+}
+
+/** 宿主浏览器后台上传服务的返回面。 */
+export interface UploadResultLike {
+  ok: boolean
+  value?: {
+    receiptId?: string
+    file?: { attachmentId: string; name: string; bytes: number }
+    image?: Record<string, unknown>
+  }
+  error?: { message?: string; code?: string }
+}
+
+export interface FileUploadLike {
+  upload(
+    sessionId: string,
+    data: Blob | Uint8Array,
+    name?: string,
+    signal?: AbortSignal,
+    onProgress?: (progress: { loaded: number; total?: number }) => void,
+  ): Promise<UploadResultLike>
+  uploadImage?(
+    sessionId: string,
+    data: Blob,
+    mediaType: string,
+    name?: string,
+    signal?: AbortSignal,
+    onProgress?: (progress: { loaded: number; total?: number }) => void,
+  ): Promise<UploadResultLike>
+}
+
+export interface FileDragLike {
+  read(transfer: DataTransfer): File | undefined
+}
+
+export const IMAGE_MEDIA_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+
+export interface UploadedAttachment {
+  receiptId?: string
+  inlineImage?: { type: 'image'; data: string; mediaType?: string }
+  pendingAttachment?: PendingSubmissionAttachmentLike
+}
+
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '')
+    reader.onerror = () => reject(new Error('读取图片失败'))
+    reader.readAsDataURL(file)
+  })
+}
+
+/**
+ * 上传一个文件到当前会话，取得暂存凭证；不支持上传的旧宿主对图片降级为内联编码。
+ * 凭证与宿主 composer 使用同一 `ctx.fileUpload` 服务，确保 prompt 准入一致。
+ */
+export async function uploadChatAttachment(
+  ctx: ClientContext,
+  sessionId: string,
+  file: File,
+  previewUrl = '',
+  signal?: AbortSignal,
+): Promise<UploadedAttachment> {
+  const isImage = IMAGE_MEDIA_TYPES.has(file.type)
+  const upload = ctx.get('fileUpload') as FileUploadLike | undefined
+  if (typeof upload?.upload === 'function') {
+    const result = isImage && typeof upload.uploadImage === 'function'
+      ? await upload.uploadImage(sessionId, file, file.type, file.name, signal)
+      : await upload.upload(sessionId, file, file.name, signal)
+    if (!result?.ok) throw new Error(result?.error?.message ?? '上传附件失败')
+    const receiptId = result.value?.receiptId
+    if (!receiptId) throw new Error('上传附件未返回凭证')
+    return {
+      receiptId,
+      pendingAttachment: isImage && result.value?.image
+        ? { type: 'image', value: { ...(previewUrl ? { previewUrl } : {}), ...(file.name ? { name: file.name } : {}) } }
+        : result.value?.file
+          ? { type: 'file', value: result.value.file as unknown as Record<string, unknown> }
+          : undefined,
+    }
+  }
+  if (isImage) {
+    const url = await readAsDataUrl(file)
+    const comma = url.indexOf(',')
+    if (comma < 0) throw new Error('读取图片失败')
+    const meta = url.slice(0, comma)
+    const data = url.slice(comma + 1)
+    const mediaType = /data:([^;]+)/.exec(meta)?.[1] ?? file.type
+    return {
+      inlineImage: { type: 'image', data, mediaType },
+      pendingAttachment: { type: 'image', value: { ...(previewUrl ? { previewUrl } : {}), ...(file.name ? { name: file.name } : {}) } },
+    }
+  }
+  throw new Error('宿主暂不支持上传文件')
 }
 
 /** 停止当前会话正在执行的 Turn（已排队的消息保留）。 */

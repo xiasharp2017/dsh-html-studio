@@ -5,8 +5,13 @@
  * 右上角风格 chip 可点开切换设计风格（等价于 dsh_html_style action=set，AI 入口保留）；
  * 底部导出栏可下载当前页原始 HTML 或 PNG 截图。
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { copyText } from './clipboard'
+import {
+  SIDEBAR_WIDTH_DEFAULT,
+  SIDEBAR_WIDTH_MAX,
+  SIDEBAR_WIDTH_MIN,
+} from './constants'
 import { EmptyState } from './EmptyState'
 import { DownloadIcon, ImageIcon, PanelIcon } from './icons'
 import { PageListSidebar } from './PageListSidebar'
@@ -27,6 +32,7 @@ import {
   postDeletePage,
   postDesignStyle,
   postDesignStylePreview,
+  postRenamePage,
   postSelection,
   postThemeMap,
   subscribeEvents,
@@ -43,6 +49,22 @@ const ws = params.get('ws') ?? ''
 /** 初始预览页（?page=<id>）；不存在时回退到 index 或第一页。 */
 const initialPage = params.get('page') ?? ''
 const SIDEBAR_KEY = 'dsh-html-studio:sidebar-open'
+const SIDEBAR_WIDTH_KEY = 'dsh-html-studio:sidebar-width'
+
+function clampSidebarWidth(width: number): number {
+  if (!Number.isFinite(width)) return SIDEBAR_WIDTH_DEFAULT
+  return Math.round(Math.min(SIDEBAR_WIDTH_MAX, Math.max(SIDEBAR_WIDTH_MIN, width)))
+}
+
+function readSidebarWidth(): number {
+  try {
+    const raw = localStorage.getItem(SIDEBAR_WIDTH_KEY)
+    if (raw === null) return SIDEBAR_WIDTH_DEFAULT
+    return clampSidebarWidth(Number(raw))
+  } catch {
+    return SIDEBAR_WIDTH_DEFAULT
+  }
+}
 
 function readSidebarOpen(): boolean {
   try {
@@ -137,6 +159,8 @@ export default function App() {
   const [nodes, setNodes] = useState<ApiPageNode[]>([])
   const [page, setPage] = useState<CurrentPage | null>(null)
   const [sidebarOpen, setSidebarOpen] = useState(readSidebarOpen)
+  const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth)
+  const [renamingId, setRenamingId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [reloadTokens, setReloadTokens] = useState<Record<string, number>>({})
   const [ready, setReady] = useState(false)
@@ -365,6 +389,34 @@ export default function App() {
     }
   }, [])
 
+  const resizeSidebar = useCallback((width: number) => {
+    const next = clampSidebarWidth(width)
+    setSidebarWidth(next)
+    try {
+      localStorage.setItem(SIDEBAR_WIDTH_KEY, String(next))
+    } catch {
+      /* 无法持久化时只在本次会话生效 */
+    }
+  }, [])
+
+  const renamePage = useCallback(async (id: string, title: string): Promise<boolean> => {
+    const clean = title.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 120)
+    if (!clean || clean === nodesRef.current.find((n) => n.id === id)?.title) return false
+    setRenamingId(id)
+    try {
+      await postRenamePage(ws, id, clean)
+      await loadProject()
+      showToast('已重命名页面')
+      return true
+    } catch (err) {
+      setMutationError(err instanceof ApiRequestError ? err.message : '重命名页面失败，请检查工作台服务后重试。')
+      await loadProject()
+      return false
+    } finally {
+      setRenamingId(null)
+    }
+  }, [loadProject, showToast, ws])
+
   const deletePage = useCallback(async (id: string) => {
     setDeletingId(id)
     try {
@@ -564,13 +616,20 @@ export default function App() {
     : []
 
   return (
-    <div className={`app${showSidebar ? ' app--sidebar-open' : ''}${styleMenuOpen ? ' app--style-menu-open' : ''}`}>
+    <div
+      className={`app${showSidebar ? ' app--sidebar-open' : ''}${styleMenuOpen ? ' app--style-menu-open' : ''}`}
+      style={{ '--sidebar-width': `${sidebarWidth}px`, '--sidebar-half': `${sidebarWidth / 2}px` } as CSSProperties}
+    >
       {showSidebar && (
         <PageListSidebar
           nodes={nodes}
           currentId={page?.id ?? null}
+          width={sidebarWidth}
+          onResize={resizeSidebar}
           onPick={pickPageById}
           onCollapse={() => toggleSidebar(false)}
+          onRename={renamePage}
+          renamingId={renamingId}
           onDelete={deletePage}
           deletingId={deletingId}
           catalog={catalog}

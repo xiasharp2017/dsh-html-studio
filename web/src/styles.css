@@ -44,7 +44,7 @@ button {
   outline-offset: 2px;
 }
 
-/* ---------- 当前预览页：唯一 iframe 铺满预览区（侧栏展开时让出 232px） ---------- */
+/* ---------- 当前预览页：唯一 iframe 铺满预览区（侧栏展开时让出可拖动宽度） ---------- */
 .single-page {
   position: absolute;
   inset: 0;
@@ -53,7 +53,17 @@ button {
 }
 
 .app--sidebar-open .single-page {
-  left: 232px;
+  left: var(--sidebar-width, 232px);
+}
+
+/* 拖动侧栏宽度时屏蔽 iframe 指针事件，避免鼠标移入预览区后丢失 capture。 */
+.dsh-studio-resizing {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+.dsh-studio-resizing .single-page__iframe {
+  pointer-events: none;
 }
 
 .single-page__iframe {
@@ -153,11 +163,11 @@ button {
 .app--sidebar-open .studio-bottom-bar,
 .app--sidebar-open .app-error,
 .app--sidebar-open .app-toast {
-  left: calc(50% + 116px);
+  left: calc(50% + var(--sidebar-half, 116px));
 }
 
 .app--sidebar-open .empty-state {
-  left: 232px;
+  left: var(--sidebar-width, 232px);
 }
 
 /* ---------- 空态：还没有 HTML 页面 ---------- */
@@ -313,7 +323,7 @@ button {
   cursor: not-allowed;
 }
 
-/* ---------- 左侧页面列表（可手动收起；悬停显示删除按钮） ---------- */
+/* ---------- 左侧页面列表（可收起、可拖宽；悬停显示重命名与删除按钮） ---------- */
 .sidebar {
   position: absolute;
   top: 0;
@@ -322,9 +332,38 @@ button {
   z-index: var(--z-sidebar);
   display: flex;
   flex-direction: column;
-  width: 232px;
+  width: var(--sidebar-width, 232px);
   background: var(--surface);
   border-right: 1px solid var(--line-subtle);
+}
+
+/* 右缘拖动把手：命中区 8px，悬停/拖动时显示细线。 */
+.sidebar__resizer {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  bottom: 0;
+  width: 8px;
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.sidebar__resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+  transition: background var(--motion-fast) var(--motion-ease);
+}
+
+.sidebar__resizer:hover::after,
+.sidebar__resizer:focus-visible::after,
+.dsh-studio-resizing .sidebar__resizer::after {
+  background: var(--ink-3);
 }
 
 .sidebar__head {
@@ -470,7 +509,7 @@ button {
 
 .sidebar__unmap {
   position: absolute;
-  right: 28px;
+  right: 52px;
   top: 50%;
   transform: translateY(-50%);
   height: 22px;
@@ -565,6 +604,64 @@ button {
   color: var(--ink-2);
 }
 
+.sidebar__rename-form {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--sp-2);
+}
+
+.sidebar__rename-input {
+  width: 100%;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--ink-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-sm);
+  outline: none;
+}
+
+.sidebar__rename {
+  position: absolute;
+  right: 28px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--sunken);
+  color: var(--ink-3);
+  opacity: 0;
+  pointer-events: none;
+  cursor: pointer;
+  transition: opacity var(--motion-fast) var(--motion-ease);
+}
+
+.sidebar__row:hover .sidebar__rename,
+.sidebar__row:focus-within .sidebar__rename,
+.sidebar__row.is-editing .sidebar__rename {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.sidebar__rename:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.sidebar__rename:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .sidebar__delete {
   position: absolute;
   right: 4px;
@@ -587,7 +684,9 @@ button {
 }
 
 .sidebar__row:hover .sidebar__size,
-.sidebar__row:focus-within .sidebar__size {
+.sidebar__row:focus-within .sidebar__size,
+.sidebar__row.is-editing .sidebar__size,
+.sidebar__row.is-editing .sidebar__map-badge {
   opacity: 0;
 }
 
@@ -612,6 +711,7 @@ button {
     opacity: 0;
   }
 
+  .sidebar__rename,
   .sidebar__delete {
     opacity: 1;
     pointer-events: auto;

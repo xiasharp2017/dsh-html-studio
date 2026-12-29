@@ -286,6 +286,11 @@ export async function postDesignStyle(ws: string, styleId: string | null): Promi
   return (await res.json()) as ApiDesignStyleResult
 }
 
+/** 修改页面显示名称（只改项目节点 title，不改动磁盘上的 HTML 文件名）。 */
+export async function postRenamePage(ws: string, pageId: string, title: string): Promise<void> {
+  await mutate('page-rename', { ws, id: pageId, title })
+}
+
 /** 删除指定页面（连带页面 HTML、批注与简报）。 */
 export async function postDeletePage(ws: string, pageId: string): Promise<void> {
   await mutate('page-delete', { ws, id: pageId })
